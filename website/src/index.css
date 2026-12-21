@@ -53,13 +53,6 @@ body {
   background-clip: text;
 }
 
-.text-gradient-subtle {
-  background: linear-gradient(180deg, #ffffff 0%, #a1a1b6 100%);
-  -webkit-background-clip: text;
-  -webkit-text-fill-color: transparent;
-  background-clip: text;
-}
-
 .aurora {
   position: fixed;
   inset: 0;
@@ -91,12 +84,6 @@ body {
   background-size: 60px 60px;
   mask-image: radial-gradient(ellipse at center, black 0%, transparent 70%);
   -webkit-mask-image: radial-gradient(ellipse at center, black 0%, transparent 70%);
-}
-
-.glow {
-  box-shadow:
-    0 0 40px rgba(94, 234, 212, 0.15),
-    0 0 80px rgba(167, 139, 250, 0.08);
 }
 
 .mac-shadow {

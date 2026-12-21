@@ -51,7 +51,7 @@ const cardVariants = {
   },
 };
 
-export function Highlights() {
+export default function Highlights() {
   return (
     <section className="py-24 md:py-32 px-4 sm:px-6 lg:px-8">
       <motion.div
@@ -85,5 +85,3 @@ export function Highlights() {
     </section>
   );
 }
-
-export default Highlights;

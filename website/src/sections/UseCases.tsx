@@ -1,6 +1,6 @@
 import { FlaskConical, Headset, TrendingUp, Workflow } from "lucide-react";
-import { SectionHeader } from "../components/SectionHeader";
-import { SpotlightCard } from "../components/SpotlightCard";
+import SectionHeader from "../components/SectionHeader";
+import SpotlightCard from "../components/SpotlightCard";
 
 const USE_CASES = [
   {
@@ -39,7 +39,7 @@ const ICON_CLASSES: Record<string, string> = {
   blue: "text-blue-300 from-blue-300/15",
 };
 
-export function UseCases() {
+export default function UseCases() {
   return (
     <section className="py-24 md:py-32 px-4 sm:px-6 lg:px-8">
       <div className="max-w-7xl mx-auto">
@@ -84,5 +84,3 @@ export function UseCases() {
     </section>
   );
 }
-
-export default UseCases;

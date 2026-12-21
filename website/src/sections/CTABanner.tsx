@@ -2,7 +2,7 @@ import { motion } from "framer-motion";
 import { ArrowRight, GithubIcon } from "../components/icons";
 import { easeOut } from "../lib/easing";
 
-export function CTABanner() {
+export default function CTABanner() {
   return (
     <section className="py-24 md:py-32 px-4 sm:px-6 lg:px-8">
       <motion.div
@@ -46,5 +46,3 @@ export function CTABanner() {
     </section>
   );
 }
-
-export default CTABanner;

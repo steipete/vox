@@ -2,7 +2,7 @@ import { motion, useReducedMotion } from "framer-motion";
 
 import { easeOut } from "../lib/easing";
 
-export function Preloader() {
+export default function Preloader() {
   const prefersReducedMotion = useReducedMotion() ?? false;
   const duration = prefersReducedMotion ? 0.3 : 0.6;
 
@@ -48,5 +48,3 @@ export function Preloader() {
     </motion.div>
   );
 }
-
-export default Preloader;

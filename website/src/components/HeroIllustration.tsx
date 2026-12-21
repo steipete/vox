@@ -1,9 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { motion, useReducedMotion } from "framer-motion";
 
-interface HeroIllustrationProps extends React.SVGProps<SVGSVGElement> {}
-
-export function HeroIllustration(props: HeroIllustrationProps) {
+export default function HeroIllustration(props: React.SVGProps<SVGSVGElement>) {
   const reducedMotion = useReducedMotion();
   const bridgePathRef = useRef<SVGPathElement>(null);
   const [bridgeLength, setBridgeLength] = useState<number | null>(null);
@@ -257,5 +255,3 @@ export function HeroIllustration(props: HeroIllustrationProps) {
     </svg>
   );
 }
-
-export default HeroIllustration;

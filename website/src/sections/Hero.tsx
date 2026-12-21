@@ -46,7 +46,7 @@ const windowVariants = {
   },
 };
 
-export function Hero() {
+export default function Hero() {
   const bars = useMemo(() => {
     return Array.from({ length: 24 }, (_, i) => {
       // deterministic pseudo-random values derived from index
@@ -219,5 +219,3 @@ function StatusRow({ label, status }: StatusRowProps) {
     </div>
   );
 }
-
-export default Hero;

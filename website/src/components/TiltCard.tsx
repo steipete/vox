@@ -73,5 +73,3 @@ export function TiltCard({
     </motion.div>
   );
 }
-
-export default TiltCard;

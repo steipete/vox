@@ -9,7 +9,7 @@ interface SpotlightCardProps {
   glowColor?: string;
 }
 
-export function SpotlightCard({
+export default function SpotlightCard({
   children,
   className = "",
   glowColor = "rgba(94, 234, 212, 0.15)",
@@ -51,5 +51,3 @@ export function SpotlightCard({
     </TiltCard>
   );
 }
-
-export default SpotlightCard;

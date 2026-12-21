@@ -2,6 +2,8 @@
 
 ## 0.2.4 - Unreleased
 
+- Skip agent queries and report writes for cancelled simulator responses, matching live calls.
+- Ignore null messages from Twilio and subprocess agents, and report agent timeouts even when the HTTP body stalls after headers.
 - Refresh the Fastify bridge, WebSocket libraries, TypeScript, pnpm 10 and website build dependencies while preserving Node.js 22 support.
 
 ## 0.2.3 - 2026-11-15

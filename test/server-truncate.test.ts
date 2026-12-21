@@ -1,78 +1,7 @@
 import assert from "node:assert/strict";
-import os from "node:os";
-import path from "node:path";
 import test from "node:test";
-import type { VoxConfig } from "../src/config.js";
 import { handleTwilioSocket } from "../src/server.js";
-
-function config(overrides: Partial<VoxConfig> = {}): VoxConfig {
-  return {
-    openaiApiKey: "test",
-    openaiRealtimeModel: "gpt-realtime",
-    openaiRealtimeVoice: "marin",
-    openaiRealtimeUrl: null,
-    openaiInputAudioType: "audio/pcmu",
-    openaiOutputAudioType: "audio/pcmu",
-    openaiTranscriptionModel: "gpt-4o-transcribe",
-    publicBaseUrl: new URL("https://vox.example.com"),
-    agentUrl: null,
-    agentCmd: null,
-    agentTimeoutMs: 10_000,
-    logDir: path.join(os.tmpdir(), `vox-test-${Date.now()}-${Math.random().toString(16).slice(2)}`),
-    initialGreeting: null,
-    twilioAccountSid: null,
-    twilioAuthToken: null,
-    ...overrides,
-  };
-}
-
-function fakeOpenAI() {
-  const sent: any[] = [];
-  let closeCount = 0;
-  let handler: ((evt: unknown) => void) | null = null;
-  return {
-    sent,
-    get closeCount() {
-      return closeCount;
-    },
-    connect: async () => ({
-      send: (evt: unknown) => {
-        sent.push(evt);
-      },
-      close: () => {
-        closeCount += 1;
-      },
-      onServerEvent: (h: (evt: unknown) => void) => {
-        handler = h;
-      },
-      onClose: () => {},
-    }),
-    emit: (evt: unknown) => handler?.(evt),
-  };
-}
-
-function fakeSocket() {
-  const listeners: Record<string, ((data: any) => void)[]> = {};
-  const sent: string[] = [];
-  return {
-    sent,
-    socket: {
-      on: (event: string, cb: (data: any) => void) => {
-        (listeners[event] ??= []).push(cb);
-      },
-      send: (str: string) => {
-        sent.push(str);
-      },
-      close: () => {},
-    },
-    emitMessage: (data: any) => {
-      for (const cb of listeners.message ?? []) cb(data);
-    },
-    emitClose: () => {
-      for (const cb of listeners.close ?? []) cb(undefined);
-    },
-  };
-}
+import { config, fakeOpenAI, fakeSocket } from "../test-support/bridge.js";
 
 const media = (timestamp: number, payload = "AA==") =>
   JSON.stringify({ event: "media", media: { payload, timestamp: String(timestamp) } });
@@ -87,7 +16,7 @@ const fiveSecondBurst = Buffer.alloc(8 * 5000).toString("base64");
 test("outbound assistant audio is followed by a Twilio playback mark", async () => {
   const oa = fakeOpenAI();
   const sock = fakeSocket();
-  await handleTwilioSocket({ socket: sock.socket, req: {}, config: config(), connect: oa.connect });
+  await handleTwilioSocket({ socket: sock.socket, config: config(), connect: oa.connect });
 
   sock.emitMessage(JSON.stringify({ event: "start", start: { streamSid: "MZ1", callSid: "CA1" } }));
   oa.emit({ type: "session.created" });
@@ -106,7 +35,7 @@ test("outbound assistant audio is followed by a Twilio playback mark", async () 
 test("barge-in truncates pending marked audio even after audio.done", async () => {
   const oa = fakeOpenAI();
   const sock = fakeSocket();
-  await handleTwilioSocket({ socket: sock.socket, req: {}, config: config(), connect: oa.connect });
+  await handleTwilioSocket({ socket: sock.socket, config: config(), connect: oa.connect });
 
   sock.emitMessage(JSON.stringify({ event: "start", start: { streamSid: "MZ1", callSid: "CA1" } }));
   oa.emit({ type: "session.created" });
@@ -134,7 +63,7 @@ test("barge-in truncates pending marked audio even after audio.done", async () =
 test("caller speech after acknowledged full playout does not truncate", async () => {
   const oa = fakeOpenAI();
   const sock = fakeSocket();
-  await handleTwilioSocket({ socket: sock.socket, req: {}, config: config(), connect: oa.connect });
+  await handleTwilioSocket({ socket: sock.socket, config: config(), connect: oa.connect });
 
   sock.emitMessage(JSON.stringify({ event: "start", start: { streamSid: "MZ1", callSid: "CA1" } }));
   oa.emit({ type: "session.created" });
@@ -160,7 +89,7 @@ test("caller speech after acknowledged full playout does not truncate", async ()
 test("overlap truncates the item Twilio is playing, not a later queued item", async () => {
   const oa = fakeOpenAI();
   const sock = fakeSocket();
-  await handleTwilioSocket({ socket: sock.socket, req: {}, config: config(), connect: oa.connect });
+  await handleTwilioSocket({ socket: sock.socket, config: config(), connect: oa.connect });
 
   sock.emitMessage(JSON.stringify({ event: "start", start: { streamSid: "MZ1" } }));
   oa.emit({ type: "session.created" });
@@ -184,7 +113,7 @@ test("overlap truncates the item Twilio is playing, not a later queued item", as
 test("socket close drops pending playback and closes OpenAI once", async () => {
   const oa = fakeOpenAI();
   const sock = fakeSocket();
-  await handleTwilioSocket({ socket: sock.socket, req: {}, config: config(), connect: oa.connect });
+  await handleTwilioSocket({ socket: sock.socket, config: config(), connect: oa.connect });
 
   sock.emitMessage(JSON.stringify({ event: "start", start: { streamSid: "MZ1" } }));
   oa.emit({ type: "session.created" });

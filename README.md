@@ -2,8 +2,6 @@
 
 CLI + bridge server that connects **Twilio Media Streams** (PSTN phone calls) ↔ **OpenAI Realtime** (speech-to-speech) and lets the voice model call back into your local agent via tools.
 
-This repo is intentionally “thin glue”: WebSocket proxying, barge-in/interrupt handling, logging, and a minimal tool adapter.
-
 ## What you get
 
 - `vox serve`: HTTP endpoint that returns TwiML and a WebSocket endpoint Twilio streams audio to.
@@ -15,7 +13,7 @@ This repo is intentionally “thin glue”: WebSocket proxying, barge-in/interru
 
 ## Requirements
 
-- Node.js >= 22
+- Node.js 22+ and pnpm 10 (see the `packageManager` field in `package.json`)
 - A public HTTPS URL to your laptop (Twilio needs to reach `/twiml` and `wss://.../twilio`). `ngrok` works fine.
 - OpenAI API key
 - Twilio account + a phone number (for PSTN calling)
@@ -23,7 +21,7 @@ This repo is intentionally “thin glue”: WebSocket proxying, barge-in/interru
 ## Setup
 
 ```bash
-npm i
+pnpm install --frozen-lockfile
 cp .env.example .env
 ```
 
@@ -37,7 +35,7 @@ Fill in at least:
 Start the bridge:
 
 ```bash
-npm run dev -- serve --port 3000
+pnpm run dev serve --port 3000
 ```
 
 Smoke check:
@@ -66,7 +64,7 @@ Set:
 Then dial:
 
 ```bash
-npm run dev -- dial +14155550123 --from +14155550999
+pnpm run dev dial +14155550123 --from +14155550999
 ```
 
 ### Local simulation (no Twilio)
@@ -74,10 +72,10 @@ npm run dev -- dial +14155550123 --from +14155550999
 Useful for iterating on tool-calling and prompts without PSTN setup:
 
 ```bash
-npm run dev -- simulate
+pnpm run dev simulate
 ```
 
-Type a line, press enter, and Vox will respond (and write `.wav` files under `VOX_LOG_DIR`). Disable audio playback with `--no-play`. While a response or its tools are running, wait for completion before entering the next message. Failed or timed-out agent queries return a safe tool error while keeping the simulator open and saving buffered audio. A response with multiple tool calls submits every tool result before starting one assistant follow-up.
+Type a line, press enter, and Vox will respond (and write `.wav` files under `VOX_LOG_DIR`). Disable audio playback with `--no-play`. While a response or its tools are running, wait for completion before entering the next message. Failed or timed-out agent queries return a safe tool error while keeping the simulator open and saving buffered audio. A response with multiple tool calls submits every tool result before starting one assistant follow-up. Cancelled responses skip tool calls, including report writes.
 
 ## Local agent tool (`query_agent`)
 
@@ -111,14 +109,16 @@ Protocol:
 
 See `examples/echo-agent.js`.
 
-Set `VOX_AGENT_TIMEOUT_MS` to a positive millisecond value to bound HTTP or
-subprocess queries. It defaults to `0`, preserving unbounded agent calls.
+Vox ignores malformed JSONL lines and any reply without a matching request ID.
+
+Set `VOX_AGENT_TIMEOUT_MS` to a positive millisecond value to bound the entire query,
+including the HTTP response body. The default of `0` disables the timeout.
 
 ## Logs
 
-Each call writes JSONL logs under `VOX_LOG_DIR`:
+Each call writes files under `VOX_LOG_DIR`. Vox ignores malformed and null Twilio messages.
 
-- `events.jsonl` (Twilio + OpenAI + Vox events)
+- `events.jsonl` (Twilio, OpenAI and Vox events, including agent failure details)
 - `meta.json` (call start time and Twilio IDs, updated when the start event arrives)
 - `report.json` (if the model calls `save_call_report`)
 
@@ -142,10 +142,11 @@ Environment variables (see `.env.example`):
 ## Development
 
 ```bash
-npm run lint
-npm run typecheck
-npm test
-npm run build
+pnpm lint
+pnpm typecheck
+pnpm test
+pnpm build
+node dist/cli.js --help
 ```
 
 ## Safety / compliance notes

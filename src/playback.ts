@@ -1,9 +1,9 @@
 // Twilio Media Streams use G.711 mu-law, 8 kHz mono: 8 bytes per millisecond.
 const TWILIO_MULAW_BYTES_PER_MS = 8;
 
-export type AssistantTruncation = { itemId: string; audioEndMs: number };
-export type OutboundPlaybackMark = { name: string; durationMs: number };
-export type PlaybackInterruption = {
+type AssistantTruncation = { itemId: string; audioEndMs: number };
+type OutboundPlaybackMark = { name: string; durationMs: number };
+type PlaybackInterruption = {
   truncation: AssistantTruncation | null;
   deleteItemIds: string[];
 };

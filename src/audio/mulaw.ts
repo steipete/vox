@@ -1,7 +1,7 @@
 export function mulawToPcm16(input: Uint8Array): Int16Array {
   const out = new Int16Array(input.length);
   for (let i = 0; i < input.length; i += 1) {
-    out[i] = decodeMulawSample(input[i] ?? 0);
+    out[i] = decodeMulawSample(input[i]);
   }
   return out;
 }
@@ -15,5 +15,5 @@ function decodeMulawSample(uLawByte: number): number {
   const mantissa = u & 0x0f;
   let sample = ((mantissa << 3) + 0x84) << exponent;
   sample -= 0x84;
-  return (sign ? -sample : sample) as number;
+  return sign ? -sample : sample;
 }

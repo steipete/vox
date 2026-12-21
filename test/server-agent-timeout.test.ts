@@ -1,71 +1,9 @@
 import assert from "node:assert/strict";
 import { createServer } from "node:http";
-import os from "node:os";
-import path from "node:path";
 import test from "node:test";
-import { setTimeout as delay } from "node:timers/promises";
-import type { VoxConfig } from "../src/config.js";
 import { createCallLogger } from "../src/logger.js";
 import { handleTwilioSocket } from "../src/server.js";
-
-function config(overrides: Partial<VoxConfig> = {}): VoxConfig {
-  return {
-    openaiApiKey: "test",
-    openaiRealtimeModel: "gpt-realtime",
-    openaiRealtimeVoice: "marin",
-    openaiRealtimeUrl: null,
-    openaiInputAudioType: "audio/pcmu",
-    openaiOutputAudioType: "audio/pcmu",
-    openaiTranscriptionModel: "gpt-4o-transcribe",
-    publicBaseUrl: new URL("https://vox.example.com"),
-    agentUrl: null,
-    agentCmd: null,
-    agentTimeoutMs: 10_000,
-    logDir: path.join(os.tmpdir(), `vox-test-${Date.now()}-${Math.random().toString(16).slice(2)}`),
-    initialGreeting: null,
-    twilioAccountSid: null,
-    twilioAuthToken: null,
-    ...overrides,
-  };
-}
-
-function fakeOpenAI() {
-  const sent: any[] = [];
-  let handler: ((evt: unknown) => void) | null = null;
-  return {
-    sent,
-    connect: async () => ({
-      send: (evt: unknown) => {
-        sent.push(evt);
-      },
-      close: () => {},
-      onServerEvent: (h: (evt: unknown) => void) => {
-        handler = h;
-      },
-      onClose: () => {},
-    }),
-    emit: (evt: unknown) => handler?.(evt),
-  };
-}
-
-function fakeSocket() {
-  const listeners: Record<string, ((data: any) => void)[]> = {};
-  return {
-    socket: {
-      on: (event: string, cb: (data: any) => void) => {
-        (listeners[event] ??= []).push(cb);
-      },
-      send: (_str: string) => {},
-      close: () => {},
-    },
-    emitMessage: (data: any) => {
-      for (const cb of listeners.message ?? []) cb(data);
-    },
-    emitClose: () => {
-      for (const cb of listeners.close ?? []) cb(undefined);
-    },
-  };
-}
+import { config, fakeOpenAI, fakeSocket } from "../test-support/bridge.js";
 
 test("a stalled agent query produces an error function_call_output instead of hanging the call", async () => {
   const oa = fakeOpenAI();
@@ -76,7 +14,6 @@ test("a stalled agent query produces an error function_call_output instead of ha
   const cfg = config({ agentCmd: `node -e "process.stdin.resume()"`, agentTimeoutMs: 50 });
   await handleTwilioSocket({
     socket: sock.socket,
-    req: {},
     config: cfg,
     connect: oa.connect,
     createLogger: (baseDir, id) => {
@@ -95,6 +32,7 @@ test("a stalled agent query produces an error function_call_output instead of ha
   oa.emit({ type: "session.created" });
   oa.emit({ type: "session.updated" });
 
+  const followUp = oa.followUp();
   oa.emit({
     type: "response.done",
     response: {
@@ -109,7 +47,7 @@ test("a stalled agent query produces an error function_call_output instead of ha
     },
   });
 
-  await delay(200);
+  await followUp;
 
   const itemCreate = oa.sent.find((event: any) => event?.type === "conversation.item.create");
   assert.ok(itemCreate, "a function_call_output must be sent even when the agent times out");
@@ -147,7 +85,6 @@ test("an HTTP agent failure sends a generic error to the model but logs the resp
 
   await handleTwilioSocket({
     socket: sock.socket,
-    req: {},
     config: cfg,
     connect: oa.connect,
     createLogger: (baseDir, id) => {
@@ -166,6 +103,7 @@ test("an HTTP agent failure sends a generic error to the model but logs the resp
   oa.emit({ type: "session.created" });
   oa.emit({ type: "session.updated" });
 
+  const followUp = oa.followUp();
   oa.emit({
     type: "response.done",
     response: {
@@ -180,7 +118,7 @@ test("an HTTP agent failure sends a generic error to the model but logs the resp
     },
   });
 
-  await delay(200);
+  await followUp;
 
   const itemCreate = oa.sent.find((event: any) => event?.type === "conversation.item.create");
   assert.ok(itemCreate, "a function_call_output must be sent on agent HTTP failure");

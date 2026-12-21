@@ -1,111 +1,8 @@
 import assert from "node:assert/strict";
-import fs from "node:fs";
-import os from "node:os";
-import path from "node:path";
 import test from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
-import type { VoxConfig } from "../src/config.js";
-import type { CallLogger } from "../src/logger.js";
 import { handleTwilioSocket } from "../src/server.js";
-
-function config(overrides: Partial<VoxConfig> = {}): VoxConfig {
-  return {
-    openaiApiKey: "test",
-    openaiRealtimeModel: "gpt-realtime",
-    openaiRealtimeVoice: "marin",
-    openaiRealtimeUrl: null,
-    openaiInputAudioType: "audio/pcmu",
-    openaiOutputAudioType: "audio/pcmu",
-    openaiTranscriptionModel: "gpt-4o-transcribe",
-    publicBaseUrl: new URL("https://vox.example.com"),
-    agentUrl: null,
-    agentCmd: null,
-    agentTimeoutMs: 10_000,
-    logDir: path.join(os.tmpdir(), `vox-test-${Date.now()}-${Math.random().toString(16).slice(2)}`),
-    initialGreeting: null,
-    twilioAccountSid: null,
-    twilioAuthToken: null,
-    ...overrides,
-  };
-}
-
-function fakeOpenAI() {
-  const sent: any[] = [];
-  let closeCount = 0;
-  let handler: ((evt: unknown) => void) | null = null;
-  return {
-    sent,
-    get closeCount() {
-      return closeCount;
-    },
-    connect: async () => ({
-      send: (evt: unknown) => {
-        sent.push(evt);
-      },
-      close: () => {
-        closeCount += 1;
-      },
-      onServerEvent: (h: (evt: unknown) => void) => {
-        handler = h;
-      },
-      onClose: () => {},
-    }),
-    emit: (evt: unknown) => handler?.(evt),
-  };
-}
-
-function strictLogger() {
-  const state = {
-    closeCount: 0,
-    lateEventCount: 0,
-    events: [] as { source: string; payload: any }[],
-  };
-  return {
-    state,
-    create(baseDir: string, id: string): CallLogger {
-      const dir = path.join(baseDir, id);
-      fs.mkdirSync(dir, { recursive: true });
-      let closed = false;
-      return {
-        dir,
-        event(source, payload) {
-          if (closed) {
-            state.lateEventCount += 1;
-            return;
-          }
-          state.events.push({ source, payload });
-        },
-        close() {
-          state.closeCount += 1;
-          closed = true;
-        },
-      };
-    },
-  };
-}
-
-function fakeSocket() {
-  const listeners: Record<string, ((data: any) => void)[]> = {};
-  const sent: string[] = [];
-  return {
-    sent,
-    socket: {
-      on: (event: string, cb: (data: any) => void) => {
-        (listeners[event] ??= []).push(cb);
-      },
-      send: (str: string) => {
-        sent.push(str);
-      },
-      close: () => {},
-    },
-    emitMessage: (data: any) => {
-      for (const cb of listeners.message ?? []) cb(data);
-    },
-    emitClose: () => {
-      for (const cb of listeners.close ?? []) cb(undefined);
-    },
-  };
-}
+import { config, fakeOpenAI, fakeSocket, strictLogger } from "../test-support/bridge.js";
 
 test("hang-up during an in-flight agent query does not crash the process", async () => {
   const oa = fakeOpenAI();
@@ -118,7 +15,6 @@ test("hang-up during an in-flight agent query does not crash the process", async
   });
   await handleTwilioSocket({
     socket: sock.socket,
-    req: {},
     config: cfg,
     connect: oa.connect,
     createLogger: logger.create,
@@ -175,7 +71,6 @@ test("Twilio stop followed by duplicate socket close tears down once", async () 
   const logger = strictLogger();
   await handleTwilioSocket({
     socket: sock.socket,
-    req: {},
     config: config(),
     connect: oa.connect,
     createLogger: logger.create,

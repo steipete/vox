@@ -14,8 +14,8 @@
     "test": "node --import tsx --test",
     "format": "oxfmt --write .",
     "format:check": "oxfmt --check .",
-    "lint": "pnpm run format:check && oxlint --deny-warnings src test",
-    "lint:fix": "pnpm run format && oxlint --fix src test"
+    "lint": "pnpm run format:check && oxlint --deny-warnings src test test-support",
+    "lint:fix": "pnpm run format && oxlint --fix src test test-support"
   },
   "dependencies": {
     "@fastify/websocket": "^11.3.8",

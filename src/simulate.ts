@@ -3,77 +3,19 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import readline from "node:readline";
-import {
-  AgentError,
-  type AgentClient,
-  createHttpAgentClient,
-  createSubprocessAgentClient,
-} from "./agent.js";
+import { createAgentClient } from "./agent.js";
+import { createSessionConfig } from "./session.js";
+import { handleToolCalls } from "./tools.js";
 import { mulawToPcm16 } from "./audio/mulaw.js";
 import { wavFromPcm16le } from "./audio/wav.js";
 import type { VoxConfig } from "./config.js";
 import { createCallLogger } from "./logger.js";
-import { connectOpenAIRealtime, type OpenAIRealtimeClient } from "./openai.js";
+import { connectOpenAIRealtime, type OpenAIRealtimeClient, type RealtimeEvent } from "./openai.js";
 
 export function createSimulateAudioResponse(instructions?: string) {
   return {
     ...(instructions ? { instructions } : {}),
     output_modalities: ["audio"],
-  };
-}
-
-export function createSimulateSessionConfig(config: VoxConfig) {
-  return {
-    type: "realtime",
-    instructions:
-      "You are Vox in a local simulation. Respond naturally but concisely. Prefer calling `query_agent` for facts/actions.",
-    audio: {
-      input: {
-        format: { type: config.openaiInputAudioType },
-        turn_detection: { type: "server_vad", create_response: false },
-        transcription: config.openaiTranscriptionModel
-          ? { model: config.openaiTranscriptionModel }
-          : undefined,
-      },
-      output: {
-        format: { type: config.openaiOutputAudioType },
-        voice: config.openaiRealtimeVoice ?? undefined,
-      },
-    },
-    tools: [
-      {
-        type: "function",
-        name: "query_agent",
-        description: "Query the local/internal agent for facts, actions, or structured answers.",
-        parameters: {
-          type: "object",
-          additionalProperties: false,
-          properties: {
-            question: {
-              type: "string",
-              description: "What you want to ask the internal agent.",
-            },
-            context: {
-              type: "object",
-              description: "Optional context for the internal agent.",
-            },
-          },
-          required: ["question"],
-        },
-      },
-      {
-        type: "function",
-        name: "save_call_report",
-        description: "Persist a final call report to disk.",
-        parameters: {
-          type: "object",
-          additionalProperties: true,
-          properties: { report: { type: "object" } },
-          required: ["report"],
-        },
-      },
-    ],
-    tool_choice: "auto",
   };
 }
 
@@ -86,11 +28,7 @@ export async function runSimulate(opts: {
   const id = `simulate_${Date.now()}_${Math.random().toString(16).slice(2)}`;
   const logger = createCallLogger(opts.outDir, id);
 
-  const agent: AgentClient | null = opts.config.agentUrl
-    ? createHttpAgentClient(opts.config.agentUrl, opts.config.agentTimeoutMs)
-    : opts.config.agentCmd
-      ? createSubprocessAgentClient(opts.config.agentCmd, opts.config.agentTimeoutMs)
-      : null;
+  const agent = createAgentClient(opts.config);
 
   let sessionReady = false;
   let responseInFlight = false;
@@ -193,102 +131,16 @@ export async function runSimulate(opts: {
     responseInFlight = true;
   };
 
-  const handleToolCalls = async (evt: any) => {
-    const response = evt?.response;
-    const outputs: any[] = Array.isArray(response?.output) ? response.output : [];
-    let hasToolOutput = false;
-    for (const item of outputs) {
-      if (item?.type !== "function_call") continue;
-      const name = item?.name;
-      const callId = item?.call_id;
-      const argsText = item?.arguments;
-      if (typeof name !== "string" || typeof callId !== "string") continue;
-
-      let args: unknown = argsText;
-      if (typeof argsText === "string") {
-        try {
-          args = JSON.parse(argsText) as unknown;
-        } catch {
-          args = { raw: argsText };
-        }
-      }
-
-      if (name === "query_agent") {
-        let result: unknown;
-        try {
-          result = agent
-            ? await agent.query({
-                ...((typeof args === "object" && args !== null ? args : { args }) as any),
-              })
-            : { error: "No agent configured" };
-        } catch (err) {
-          if (closed) return;
-          const detail =
-            err instanceof AgentError
-              ? err.detail
-              : err instanceof Error
-                ? err.message
-                : String(err);
-          const message = err instanceof AgentError ? err.message : "Agent request failed";
-          logger.event("vox", { type: "tool.error", error: detail });
-          openai.send({
-            type: "conversation.item.create",
-            item: {
-              type: "function_call_output",
-              call_id: callId,
-              output: JSON.stringify({ ok: false, error: message }),
-            },
-          });
-          hasToolOutput = true;
-          continue;
-        }
-        if (closed) return;
-
-        openai.send({
-          type: "conversation.item.create",
-          item: {
-            type: "function_call_output",
-            call_id: callId,
-            output: JSON.stringify({ ok: true, result }),
-          },
-        });
-        hasToolOutput = true;
-        continue;
-      }
-
-      if (name === "save_call_report") {
-        const reportPath = path.join(logger.dir, "report.json");
-        fs.writeFileSync(
-          reportPath,
-          JSON.stringify({ t: new Date().toISOString(), args }, null, 2),
-        );
-        openai.send({
-          type: "conversation.item.create",
-          item: {
-            type: "function_call_output",
-            call_id: callId,
-            output: JSON.stringify({ ok: true, path: reportPath }),
-          },
-        });
-        hasToolOutput = true;
-      }
-    }
-    if (hasToolOutput && !closed) {
-      openai.send({ type: "response.create", response: createSimulateAudioResponse() });
-    }
-    return hasToolOutput;
-  };
-
   openai.onServerEvent((rawEvt) => {
     if (closed) return;
-    const evt = rawEvt as any;
+    const evt = rawEvt as RealtimeEvent;
     logger.event("openai", evt);
     const type = typeof evt?.type === "string" ? evt.type : "";
 
     if (type === "session.created") {
       openai.send({
         type: "session.update",
-        session: createSimulateSessionConfig(opts.config),
+        session: createSessionConfig(opts.config, "simulate"),
       });
       return;
     }
@@ -342,7 +194,13 @@ export async function runSimulate(opts: {
     if (type === "response.done") {
       responseInFlight = true;
       void (async () => {
-        const continued = await handleToolCalls(evt);
+        const continued = await handleToolCalls({
+          response: evt.response,
+          openai,
+          agent,
+          logger,
+          isClosed: () => closed,
+        });
         if (closed) return;
         if (!continued) responseInFlight = false;
         await flushAudioToFile();

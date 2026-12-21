@@ -2,15 +2,12 @@ import fs from "node:fs";
 import path from "node:path";
 import websocket from "@fastify/websocket";
 import Fastify, { type FastifyInstance } from "fastify";
-import {
-  AgentError,
-  type AgentClient,
-  createHttpAgentClient,
-  createSubprocessAgentClient,
-} from "./agent.js";
+import { createAgentClient } from "./agent.js";
+import { createSessionConfig } from "./session.js";
+import { handleToolCalls } from "./tools.js";
 import type { VoxConfig } from "./config.js";
 import { createCallLogger } from "./logger.js";
-import { connectOpenAIRealtime, type OpenAIRealtimeClient } from "./openai.js";
+import { connectOpenAIRealtime, type OpenAIRealtimeClient, type RealtimeEvent } from "./openai.js";
 import { base64ByteLength, createOutboundPlaybackTracker } from "./playback.js";
 import { twimlForStream, wsUrlFromPublicBase } from "./twiml.js";
 
@@ -20,21 +17,13 @@ type StartServerOpts = {
   config: VoxConfig;
 };
 
-type TwilioInboundMessage =
-  | { event: "connected" }
-  | {
-      event: "start";
-      start: { streamSid: string; callSid?: string; accountSid?: string; customParameters?: any };
-      streamSid?: string;
-    }
-  | {
-      event: "media";
-      streamSid?: string;
-      media: { payload: string; track?: string; timestamp?: string };
-    }
-  | { event: "mark"; streamSid?: string; mark: { name?: string } }
-  | { event: "stop"; streamSid?: string }
-  | { event: string; [k: string]: any };
+type TwilioInboundMessage = {
+  event: string;
+  streamSid?: string;
+  start?: { streamSid?: string; callSid?: string };
+  media?: { payload?: string; timestamp?: string };
+  mark?: { name?: string };
+};
 
 type TwilioOutboundMessage =
   | { event: "media"; streamSid: string; media: { payload: string } }
@@ -73,8 +62,8 @@ export async function createVoxApp(config: VoxConfig): Promise<FastifyInstance> 
     },
   });
 
-  app.get("/twilio", { websocket: true }, (connection, req) => {
-    void handleTwilioSocket({ socket: connection, req, config }).catch((err) => {
+  app.get("/twilio", { websocket: true }, (connection) => {
+    void handleTwilioSocket({ socket: connection, config }).catch((err) => {
       const msg = err instanceof Error ? err.message : String(err);
       process.stderr.write(`vox: call bridge failed: ${msg}\n`);
       try {
@@ -89,8 +78,11 @@ export async function createVoxApp(config: VoxConfig): Promise<FastifyInstance> 
 }
 
 export async function handleTwilioSocket(opts: {
-  socket: any;
-  req: any;
+  socket: {
+    on(event: "message" | "close", handler: (data: unknown) => void): void;
+    send(message: string): void;
+    close(code: number, reason: string): void;
+  };
   config: VoxConfig;
   connect?: typeof connectOpenAIRealtime;
   createLogger?: typeof createCallLogger;
@@ -107,15 +99,9 @@ export async function handleTwilioSocket(opts: {
   logger.event("vox", { type: "twilio.ws.connected" });
 
   const earlyMessages = createEarlyTwilioMessageBuffer();
-  socket.on("message", (data: any) => {
-    earlyMessages.capture(data);
-  });
+  socket.on("message", earlyMessages.capture);
 
-  const agent: AgentClient | null = config.agentUrl
-    ? createHttpAgentClient(config.agentUrl, config.agentTimeoutMs)
-    : config.agentCmd
-      ? createSubprocessAgentClient(config.agentCmd, config.agentTimeoutMs)
-      : null;
+  const agent = createAgentClient(config);
 
   let sessionReady = false;
   const playback = createOutboundPlaybackTracker();
@@ -202,12 +188,6 @@ export async function handleTwilioSocket(opts: {
     sendTwilio({ event: "mark", streamSid, mark: { name: mark.name } });
   };
 
-  const clearPlayback = () => {
-    if (!streamSid) return;
-    sendTwilio({ event: "clear", streamSid });
-    playback.clear();
-  };
-
   const syncInterruptedPlayback = () => {
     const interruption = playback.interruption();
     if (interruption.truncation) {
@@ -222,6 +202,7 @@ export async function handleTwilioSocket(opts: {
       openai.send({ type: "conversation.item.delete", item_id: itemId });
     }
     playback.clear();
+    if (streamSid) sendTwilio({ event: "clear", streamSid });
   };
 
   // A mid-call OpenAI disconnect must end the Twilio call too; otherwise the
@@ -241,7 +222,7 @@ export async function handleTwilioSocket(opts: {
 
   openai.onServerEvent((rawEvt) => {
     if (closed) return;
-    const evt = rawEvt as any;
+    const evt = rawEvt as RealtimeEvent;
     logger.event("openai", evt);
 
     const type = typeof evt?.type === "string" ? evt.type : "";
@@ -249,7 +230,7 @@ export async function handleTwilioSocket(opts: {
     if (type === "session.created") {
       openai.send({
         type: "session.update",
-        session: createRealtimeSessionConfig(config),
+        session: createSessionConfig(config, "call"),
       });
       return;
     }
@@ -268,7 +249,6 @@ export async function handleTwilioSocket(opts: {
 
     if (type === "input_audio_buffer.speech_started") {
       syncInterruptedPlayback();
-      clearPlayback();
       return;
     }
 
@@ -281,21 +261,14 @@ export async function handleTwilioSocket(opts: {
       return;
     }
 
-    if (type === "response.output_audio.done" || type === "response.audio.done") {
-      // Do not forget the item here: the Realtime API delivers the whole
-      // response in a burst, so Twilio is still playing it out well after
-      // "done". A barge-in during that window must still be able to truncate.
-      return;
-    }
-
+    // Audio completion can precede Twilio playback. Keep marks until acknowledged.
     if (type === "response.done") {
-      void handleResponseDone({
-        evt,
+      void handleToolCalls({
+        response: evt.response,
         openai,
         agent,
         logger,
-        logDir: logger.dir,
-        callContext: { callSid, streamSid },
+        call: { callSid, streamSid },
         isClosed: () => closed,
       }).catch((err) => {
         if (closed) return;
@@ -304,12 +277,6 @@ export async function handleTwilioSocket(opts: {
           error: err instanceof Error ? err.message : String(err),
         });
       });
-      return;
-    }
-
-    if (type === "error") {
-      // Keep running; Twilio call should continue if possible.
-      return;
     }
   });
 
@@ -334,6 +301,7 @@ export async function handleTwilioSocket(opts: {
     } catch {
       return;
     }
+    if (!msg) return;
     logger.event("twilio", msg);
 
     if (msg.event === "start") {
@@ -375,7 +343,7 @@ export async function handleTwilioSocket(opts: {
 
   // Stop early buffering, replay buffered messages, then handle live messages.
   earlyMessages.drain(handleTwilioMessage);
-  socket.on("message", (data: any) => {
+  socket.on("message", (data) => {
     const text = decodeSocketData(data);
     handleTwilioMessage(text);
   });
@@ -385,7 +353,7 @@ export async function handleTwilioSocket(opts: {
   writeCallMeta();
 }
 
-export function decodeSocketData(data: unknown): string {
+function decodeSocketData(data: unknown): string {
   return Buffer.isBuffer(data) ? data.toString("utf8") : String(data);
 }
 
@@ -409,163 +377,9 @@ export function createEarlyTwilioMessageBuffer() {
   };
 }
 
-export function createRealtimeSessionConfig(config: VoxConfig) {
-  return {
-    type: "realtime",
-    instructions:
-      "You are Vox, a natural-sounding phone agent. Keep responses short (<= 2 sentences), ask one question at a time, and prefer confirming numbers/names. When you need information or actions, call the `query_agent` tool. If a tool call takes time, say a brief filler like 'One moment' and then continue. Avoid long lists.",
-    audio: {
-      input: {
-        format: { type: config.openaiInputAudioType },
-        turn_detection: { type: "server_vad", create_response: true, interrupt_response: true },
-        transcription: config.openaiTranscriptionModel
-          ? { model: config.openaiTranscriptionModel }
-          : undefined,
-      },
-      output: {
-        format: { type: config.openaiOutputAudioType },
-        voice: config.openaiRealtimeVoice ?? undefined,
-      },
-    },
-    tools: [
-      {
-        type: "function",
-        name: "query_agent",
-        description: "Query the local/internal agent for facts, actions, or structured answers.",
-        parameters: {
-          type: "object",
-          additionalProperties: false,
-          properties: {
-            question: { type: "string", description: "What you want to ask the internal agent." },
-            context: { type: "object", description: "Optional context for the internal agent." },
-          },
-          required: ["question"],
-        },
-      },
-      {
-        type: "function",
-        name: "save_call_report",
-        description: "Persist a final call report to disk.",
-        parameters: {
-          type: "object",
-          additionalProperties: true,
-          properties: {
-            report: { type: "object", description: "Arbitrary JSON report." },
-          },
-          required: ["report"],
-        },
-      },
-    ],
-    tool_choice: "auto",
-  };
-}
-
 export function createInitialGreetingResponse(initialGreeting: string) {
   return {
     instructions: `Say exactly the following and nothing else: "${initialGreeting}"`,
     output_modalities: ["audio"],
   };
-}
-
-async function handleResponseDone(opts: {
-  evt: any;
-  openai: { send: (evt: unknown) => void };
-  agent: AgentClient | null;
-  logger: ReturnType<typeof createCallLogger>;
-  logDir: string;
-  callContext: { callSid: string | null; streamSid: string | null };
-  isClosed: () => boolean;
-}): Promise<void> {
-  const response = opts.evt?.response;
-  if (response?.status === "cancelled") return;
-  const outputs: any[] = Array.isArray(response?.output) ? response.output : [];
-  if (!outputs.length) return;
-
-  let hasOutput = false;
-
-  for (const item of outputs) {
-    if (opts.isClosed()) return;
-    if (item?.type !== "function_call") continue;
-    const name = item?.name;
-    const callId = item?.call_id;
-    const argsText = item?.arguments;
-
-    if (typeof name !== "string" || typeof callId !== "string") continue;
-    let args: unknown = argsText;
-    if (typeof argsText === "string") {
-      try {
-        args = JSON.parse(argsText) as unknown;
-      } catch {
-        args = { raw: argsText };
-      }
-    }
-
-    if (name === "query_agent") {
-      if (!opts.agent) {
-        opts.openai.send({
-          type: "conversation.item.create",
-          item: {
-            type: "function_call_output",
-            call_id: callId,
-            output: JSON.stringify({ error: "No agent configured" }),
-          },
-        });
-        hasOutput = true;
-        continue;
-      }
-
-      let result: unknown;
-      try {
-        result = await opts.agent.query({
-          ...((typeof args === "object" && args !== null ? args : { args }) as any),
-          call: opts.callContext,
-        });
-      } catch (err) {
-        if (opts.isClosed()) return;
-        const detail =
-          err instanceof AgentError ? err.detail : err instanceof Error ? err.message : String(err);
-        const message = err instanceof AgentError ? err.message : "Agent request failed";
-        opts.logger.event("vox", { type: "tool.error", error: detail });
-        opts.openai.send({
-          type: "conversation.item.create",
-          item: {
-            type: "function_call_output",
-            call_id: callId,
-            output: JSON.stringify({ ok: false, error: message }),
-          },
-        });
-        hasOutput = true;
-        continue;
-      }
-      if (opts.isClosed()) return;
-      opts.openai.send({
-        type: "conversation.item.create",
-        item: {
-          type: "function_call_output",
-          call_id: callId,
-          output: JSON.stringify({ ok: true, result }),
-        },
-      });
-      hasOutput = true;
-      continue;
-    }
-
-    if (name === "save_call_report") {
-      const reportPath = path.join(opts.logDir, "report.json");
-      fs.writeFileSync(reportPath, JSON.stringify({ t: new Date().toISOString(), args }, null, 2));
-      opts.openai.send({
-        type: "conversation.item.create",
-        item: {
-          type: "function_call_output",
-          call_id: callId,
-          output: JSON.stringify({ ok: true, path: reportPath }),
-        },
-      });
-      hasOutput = true;
-    }
-  }
-
-  if (hasOutput && !opts.isClosed()) {
-    opts.openai.send({ type: "response.create" });
-  }
 }

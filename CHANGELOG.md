@@ -1,10 +1,12 @@
 # Changelog
 
-## 0.2.4 - Unreleased
+## 0.2.4 - 2026-12-21
 
-- Correct the website quickstart so pnpm passes serve and simulate options to Vox.
+**Highlights:** Cancelled simulator responses no longer query agents or write reports, and Vox now reports timeouts when an agent’s HTTP response stalls.
+
 - Skip agent queries and report writes for cancelled simulator responses, matching live calls.
 - Ignore null messages from Twilio and subprocess agents, and report agent timeouts even when the HTTP body stalls after headers.
+- Correct the website quickstart so pnpm passes serve and simulate options to Vox.
 - Refresh the Fastify bridge, WebSocket libraries, TypeScript, pnpm 10 and website build dependencies while preserving Node.js 22 support.
 
 ## 0.2.3 - 2026-11-15

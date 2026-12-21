@@ -48,7 +48,7 @@ function getNeighborScale(index: number, hoveredIndex: number | null): number {
   return 1;
 }
 
-export function Dock() {
+export default function Dock() {
   const [hoveredIndex, setHoveredIndex] = useState<number | null>(null);
   const reducedMotion = useReducedMotion() ?? false;
 
@@ -83,5 +83,3 @@ export function Dock() {
     </nav>
   );
 }
-
-export default Dock;

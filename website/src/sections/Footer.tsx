@@ -9,7 +9,7 @@ interface FooterProps {
   className?: string;
 }
 
-export function Footer({ className }: FooterProps) {
+export default function Footer({ className }: FooterProps) {
   return (
     <footer className={`border-t border-white/[0.08] px-6 py-12 ${className ?? ""}`}>
       <div className="max-w-7xl mx-auto flex flex-col md:flex-row items-center justify-between gap-6">
@@ -45,5 +45,3 @@ export function Footer({ className }: FooterProps) {
     </footer>
   );
 }
-
-export default Footer;

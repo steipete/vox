@@ -8,7 +8,11 @@ interface MagneticButtonProps {
   maxOffset?: number;
 }
 
-export function MagneticButton({ children, className = "", maxOffset = 12 }: MagneticButtonProps) {
+export default function MagneticButton({
+  children,
+  className = "",
+  maxOffset = 12,
+}: MagneticButtonProps) {
   const ref = useRef<HTMLDivElement>(null);
   const reducedMotion = useReducedMotion() ?? false;
 
@@ -58,5 +62,3 @@ export function MagneticButton({ children, className = "", maxOffset = 12 }: Mag
     </motion.div>
   );
 }
-
-export default MagneticButton;

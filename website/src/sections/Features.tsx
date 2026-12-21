@@ -108,7 +108,7 @@ function FeatureCard({ feature }: { feature: Feature }) {
   );
 }
 
-export function Features() {
+export default function Features() {
   return (
     <section className="relative py-24 md:py-32 px-4 sm:px-6 lg:px-8" id="features">
       <div className="max-w-7xl mx-auto">
@@ -133,5 +133,3 @@ export function Features() {
     </section>
   );
 }
-
-export default Features;

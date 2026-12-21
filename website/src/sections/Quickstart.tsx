@@ -2,8 +2,8 @@ import { useState, type ReactNode } from "react";
 import { motion } from "framer-motion";
 import { Check, Copy } from "lucide-react";
 
-import { MacWindow } from "../components/MacWindow";
-import { SectionHeader } from "../components/SectionHeader";
+import MacWindow from "../components/MacWindow";
+import SectionHeader from "../components/SectionHeader";
 import { easeOut } from "../lib/easing";
 
 const BASH_SNIPPET = `# 1. Clone and install
@@ -16,10 +16,10 @@ cp .env.example .env
 # Add OPENAI_API_KEY and optional VOX_AGENT_URL
 
 # 3. Simulate a conversation
-pnpm run dev -- simulate
+pnpm run dev simulate
 
 # 4. Serve with a public URL for Twilio
-pnpm run dev -- serve --port 3000`;
+pnpm run dev serve --port 3000`;
 
 const ENV_SNIPPET = `OPENAI_API_KEY=sk-...
 VOX_AGENT_URL=http://localhost:8000/agent
@@ -46,7 +46,7 @@ function tokenize(line: string): Array<{ type: TokenType; value: string }> {
       type = "string";
     } else if (value.startsWith("--") || /^-[a-zA-Z]+$/.test(value)) {
       type = "option";
-    } else if (value.startsWith("http") || value.startsWith("https")) {
+    } else if (value.startsWith("http")) {
       type = "string";
     }
 
@@ -125,7 +125,7 @@ function CodeBlock({ code, highlight, className = "" }: CodeBlockProps) {
   );
 }
 
-export function Quickstart() {
+export default function Quickstart() {
   const [copied, setCopied] = useState(false);
 
   const handleCopy = async () => {
@@ -187,5 +187,3 @@ export function Quickstart() {
     </section>
   );
 }
-
-export default Quickstart;

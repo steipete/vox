@@ -2,8 +2,8 @@ import type { ReactNode } from "react";
 import { motion } from "framer-motion";
 import { ArrowLeftRight, Phone, Plug, Sparkles } from "lucide-react";
 
-import { MacWindow } from "../components/MacWindow";
-import { SectionHeader } from "../components/SectionHeader";
+import MacWindow from "../components/MacWindow";
+import SectionHeader from "../components/SectionHeader";
 import { easeOut } from "../lib/easing";
 
 interface FlowNodeProps {
@@ -101,7 +101,7 @@ function Connector({ direction = "horizontal", delay = 0, className = "" }: Conn
   );
 }
 
-export function Architecture() {
+export default function Architecture() {
   return (
     <section id="architecture" className="py-24 md:py-32 px-4 sm:px-6 lg:px-8">
       <SectionHeader
@@ -189,5 +189,3 @@ export function Architecture() {
     </section>
   );
 }
-
-export default Architecture;

@@ -8,7 +8,7 @@ interface SectionHeaderProps {
   description?: string;
 }
 
-export function SectionHeader({ eyebrow, title, description }: SectionHeaderProps) {
+export default function SectionHeader({ eyebrow, title, description }: SectionHeaderProps) {
   return (
     <motion.div
       initial={{ opacity: 0, y: 24 }}
@@ -31,5 +31,3 @@ export function SectionHeader({ eyebrow, title, description }: SectionHeaderProp
     </motion.div>
   );
 }
-
-export default SectionHeader;

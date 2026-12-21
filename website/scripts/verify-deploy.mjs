@@ -18,6 +18,8 @@ assert.match(html, /<meta property="og:url" content="https:\/\/voxcli\.sh\/"/);
 assert.match(html, /<meta property="og:image" content="https:\/\/voxcli\.sh\/og-image\.png"/);
 assert.match(html, /<meta name="twitter:image" content="https:\/\/voxcli\.sh\/og-image\.png"/);
 assert.ok(scriptSource.includes(`${base}vox-logo.svg`), "preloader logo must use the build base");
+// pnpm forwards a standalone "--" to Commander, which then rejects the example.
+assert.ok(!scriptSource.includes("pnpm run dev -- "), "pnpm forwards the extra argument separator");
 assert.equal(cname.trim(), "voxcli.sh");
 if (base !== "/") {
   assert.doesNotMatch(html, /(?:src|href)=["']\/(?:assets\/|vox-logo\.svg)/);

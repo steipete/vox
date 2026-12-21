@@ -15,9 +15,9 @@ const terminalLines = [
     color: "text-[#a1a1b6]",
     indent: true,
   },
-  { text: "$ pnpm run dev -- simulate", color: "text-teal-300", indent: false },
+  { text: "$ pnpm run dev simulate", color: "text-teal-300", indent: false },
   {
-    text: "> Vox simulate ready. Type your message:",
+    text: "vox simulate: type messages and press enter (Ctrl+C to quit)",
     color: "text-teal-300",
     indent: true,
   },
@@ -48,14 +48,13 @@ function BlinkingCursor() {
   );
 }
 
-export function Terminal() {
+export default function Terminal() {
   const prefersReducedMotion = useReducedMotion() ?? false;
 
   const [lineIndex, setLineIndex] = useState(0);
   const [charIndex, setCharIndex] = useState(0);
 
   const isTyping = !prefersReducedMotion && lineIndex < terminalLines.length;
-  const showFinalCursor = prefersReducedMotion || lineIndex >= terminalLines.length;
 
   useEffect(() => {
     if (!isTyping) return;
@@ -118,7 +117,7 @@ export function Terminal() {
 
               <div className="flex items-center gap-1 pl-4 text-teal-300">
                 <span>$</span>
-                {showFinalCursor && (
+                {!isTyping && (
                   <span className="ml-1">
                     <BlinkingCursor />
                   </span>
@@ -131,5 +130,3 @@ export function Terminal() {
     </section>
   );
 }
-
-export default Terminal;

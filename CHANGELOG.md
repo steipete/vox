@@ -2,6 +2,8 @@
 
 ## 0.2.4 - Unreleased
 
+- Refresh the Fastify bridge, WebSocket libraries, TypeScript, pnpm 10 and website build dependencies while preserving Node.js 22 support.
+
 ## 0.2.3 - 2026-11-15
 
 **Highlights:** Simulations recover from failed agent queries and preserve buffered audio, while late Twilio call metadata is saved reliably.

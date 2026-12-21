@@ -1,5 +1,7 @@
 # Changelog
 
+## 0.2.5 - Unreleased
+
 ## 0.2.4 - 2026-12-21
 
 **Highlights:** Cancelled simulator responses no longer query agents or write reports, and Vox now reports timeouts when an agent’s HTTP response stalls.

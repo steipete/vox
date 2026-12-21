@@ -22,7 +22,7 @@ export function wavFromPcm16le(pcm: Int16Array, sampleRate: number): Buffer {
 
   const data = Buffer.alloc(dataSize);
   for (let i = 0; i < pcm.length; i += 1) {
-    data.writeInt16LE(pcm[i] ?? 0, i * 2);
+    data.writeInt16LE(pcm[i], i * 2);
   }
 
   return Buffer.concat([header, data]);

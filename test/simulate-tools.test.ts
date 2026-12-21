@@ -68,11 +68,11 @@ async function simulator(t: TestContext, agentUrl?: string, extraEnv: Record<str
     child,
     outDir,
     stderr: () => stderr,
-    send: (output: unknown[]) =>
+    send: (output: unknown[], status = "completed") =>
       socket!.send(
         JSON.stringify({
           type: "response.done",
-          response: { status: "completed", output },
+          response: { status, output },
         }),
       ),
     sendAudio: (delta: string) =>
@@ -212,3 +212,27 @@ test(
     assert.doesNotMatch(sim.stderr(), /response handling failed/);
   },
 );
+
+test("simulate skips tools in a cancelled response", { timeout: 20_000 }, async (t) => {
+  const sim = await simulator(t);
+  sim.send(
+    [tool("query_agent", "cancelled-query"), tool("save_call_report", "cancelled-report")],
+    "cancelled",
+  );
+  sim.send([tool("query_agent", "next")]);
+  await waitUntil(
+    () =>
+      continuation(sim.messages).at(-1) === "response.create" &&
+      continuation(sim.messages).includes("next"),
+  );
+  assert.deepEqual(continuation(sim.messages), ["next", "response.create"]);
+  assert.deepEqual(outputFor(sim.messages, "next"), {
+    ok: true,
+    result: { error: "No agent configured" },
+  });
+  assert.ok(
+    !fs
+      .readdirSync(sim.outDir, { recursive: true })
+      .some((file) => String(file).endsWith("report.json")),
+  );
+});

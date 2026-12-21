@@ -132,3 +132,45 @@ test("http agent surfaces a generic message but keeps the response body in the e
     server.close();
   }
 });
+
+test("a JSON null line does not interrupt the pending subprocess reply", async (t) => {
+  const agent = createSubprocessAgentClient(
+    `node -e "console.log('null'); import('./examples/echo-agent.js')"`,
+    3000,
+  );
+  t.after(() => agent.close());
+  assert.deepEqual(await agent.query({ question: "hello" }), {
+    ok: true,
+    echo: { question: "hello" },
+    answer: 'Echo agent says: you asked "hello".',
+  });
+});
+
+test("HTTP agent timeout covers the body after headers arrive", async (t) => {
+  const server = createServer((_req, res) => {
+    res.writeHead(200);
+    res.write("partial");
+  });
+  t.after(() => {
+    server.close();
+    server.closeAllConnections();
+  });
+  await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+  const address = server.address();
+  assert.ok(address && typeof address !== "string");
+  const agent = createHttpAgentClient(new URL(`http://127.0.0.1:${address.port}`), 250);
+  t.after(() => agent.close());
+  await assert.rejects(agent.query({}), /Agent query timed out after 250ms/);
+});
+
+test(
+  "agent exit rejects pending queries even while a helper holds stdout",
+  {
+    skip: process.platform === "win32",
+  },
+  async (t) => {
+    const agent = createSubprocessAgentClient("read line; sleep 2 & exit 0", 1000);
+    t.after(() => agent.close());
+    await assert.rejects(agent.query({}), /Agent process closed/);
+  },
+);

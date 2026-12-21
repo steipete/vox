@@ -1,7 +1,17 @@
 import WebSocket from "ws";
 import { safeJsonParse } from "./json.js";
 
-export type RealtimeCloseInfo = {
+export type RealtimeEvent = {
+  type?: string;
+  delta?: unknown;
+  audio?: { delta?: unknown };
+  text?: { delta?: unknown };
+  item_id?: unknown;
+  itemId?: unknown;
+  response?: { status?: string; output?: unknown };
+};
+
+type RealtimeCloseInfo = {
   code: number;
   reason: string;
 };

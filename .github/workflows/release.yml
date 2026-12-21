@@ -37,7 +37,7 @@ jobs:
       source-archives: true
       test-command: |
         corepack enable
-        corepack prepare pnpm@10.34.6 --activate
+        corepack prepare pnpm@10.34.10 --activate
         pnpm install --frozen-lockfile
         pnpm lint
         pnpm typecheck

@@ -32,6 +32,8 @@ Fill in at least:
 
 ## Run
 
+Omit optional flags to use their defaults. Blank values for `--host`, `--port`, `--from`, `--twiml-url`, `--out` or the dial destination are errors. Use `./` for output directories whose names start with `--`. Use `vox <command> --help` without credentials to see the options.
+
 Start the bridge:
 
 ```bash

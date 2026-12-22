@@ -1,5 +1,7 @@
 # Changelog
 
+## 0.2.6 - Unreleased
+
 ## 0.2.5 - 2026-12-22
 
 **Highlights:** Vox rejects blank call targets before dialing and shows subcommand help even when an option is missing its value.

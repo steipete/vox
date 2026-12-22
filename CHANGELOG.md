@@ -1,6 +1,8 @@
 # Changelog
 
-## 0.2.5 - Unreleased
+## 0.2.5 - 2026-12-22
+
+**Highlights:** Vox rejects blank call targets before dialing and shows subcommand help even when an option is missing its value.
 
 - Reject blank call targets, listener settings and simulator output paths before starting work. Keep subcommand help safe after an incomplete option.
 - Fix clipped GitHub icons on the website and update Motion, Lucide, Vite React and the CLI development tools.

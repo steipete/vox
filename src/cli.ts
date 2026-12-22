@@ -16,7 +16,7 @@ function requiredValue(value: string) {
 
 const program = new Command();
 
-program.name("vox").description("Phone calling bridge: Twilio ↔ OpenAI Realtime").version("0.2.4");
+program.name("vox").description("Phone calling bridge: Twilio ↔ OpenAI Realtime").version("0.2.5");
 
 program
   .command("serve")

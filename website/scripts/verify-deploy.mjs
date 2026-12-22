@@ -20,6 +20,10 @@ assert.match(html, /<meta name="twitter:image" content="https:\/\/voxcli\.sh\/og
 assert.ok(scriptSource.includes(`${base}vox-logo.svg`), "preloader logo must use the build base");
 // pnpm forwards a standalone "--" to Commander, which then rejects the example.
 assert.ok(!scriptSource.includes("pnpm run dev -- "), "pnpm forwards the extra argument separator");
+assert.ok(
+  !scriptSource.includes("0.315.21.69.825.57C"),
+  "GitHub icon has an incomplete cubic curve",
+);
 assert.equal(cname.trim(), "voxcli.sh");
 if (base !== "/") {
   assert.doesNotMatch(html, /(?:src|href)=["']\/(?:assets\/|vox-logo\.svg)/);

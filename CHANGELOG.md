@@ -2,6 +2,9 @@
 
 ## 0.2.5 - Unreleased
 
+- Reject blank call targets, listener settings and simulator output paths before starting work. Keep subcommand help safe after an incomplete option.
+- Fix clipped GitHub icons on the website and update Motion, Lucide, Vite React and the CLI development tools.
+
 ## 0.2.4 - 2026-12-21
 
 **Highlights:** Cancelled simulator responses no longer query agents or write reports, and Vox now reports timeouts when an agent’s HTTP response stalls.
